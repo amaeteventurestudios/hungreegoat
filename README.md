@@ -1,5 +1,9 @@
 # HUNGREE Goat
 
+[![The HUNGREE Goat homepage in black and white: a wide photo of friends dancing by the water, the headline "Afrobeats. Always on." and the song playing now](docs/images/homepage-dark.webp)](https://hungreegoat.com)
+
+**[Visit the site](https://hungreegoat.com)** · **[Open the player](https://player.hungreegoat.com)** · **[Watch live on YouTube](https://www.youtube.com/@hungreegoat/streams)**
+
 HUNGREE Goat is a self-hosted 24/7 internet radio and music streaming platform.
 
 It was originally built for Lo-Fi Afrobeats and includes a public music player, a
@@ -13,7 +17,24 @@ HUNGREE Goat is an **Amaete Venture Studios** company, and is created and mainta
 
 ---
 
-## What's New (2026-09-21)
+## What's New (2026-12-23)
+
+**A new homepage, all in black and white.** [hungreegoat.com](https://hungreegoat.com) was
+redesigned from top to bottom:
+
+- **Black and white throughout**, pictures and song covers included, with a dark and light
+  switch. It opens dark and remembers your choice.
+- **What's playing comes first.** The current song, its cover, its progress and the next five
+  songs sit right under the headline, read live from the station.
+- **Whole pictures.** The wide photos are no longer cropped. Phones get closer crops of the
+  people in them.
+- **Much lighter.** Page files dropped from about 4.5 MB to 0.8 MB on a desktop screen, not
+  counting song covers.
+
+See the [screenshots](#homepage). The business, privacy and terms pages keep their earlier look
+for now.
+
+## Earlier: reliability pass (2026-09-21)
 
 A production incident (a YouTube broadcast silently stopped receiving data while every local
 indicator still looked green) drove a real reliability pass:
@@ -58,6 +79,8 @@ itself automatically (see [How it works](#how-hungree-goat-works)).
 **Available:**
 - 24/7 automated music playback (scheduled playlists, fallback/backup sources, silence
   detection, weighted rotation, ReplayGain/loudness normalization, request queue)
+- Public homepage (`apps/website`) — live now playing and up next, dark and light modes, and
+  no framework to install or update
 - Public web player (`apps/player`) — a standalone site anyone can listen to, with mobile
   playback behavior handled explicitly (not just "hope autoplay works")
 - Browser-based Control dashboard (`apps/control`) — the operator's private cockpit
@@ -97,6 +120,15 @@ itself automatically (see [How it works](#how-hungree-goat-works)).
 - Operator-configurable alert-rule thresholds (currently fixed, sensible defaults in code)
 
 ## Screenshots
+
+### Homepage
+
+The same page in light mode, and on a phone:
+
+<p>
+  <img src="docs/images/homepage-light.webp" alt="HUNGREE Goat homepage in light mode" width="70%">
+  <img src="docs/images/homepage-phone.webp" alt="HUNGREE Goat homepage on a phone" width="27.9%">
+</p>
 
 ### Control Dashboard
 
@@ -484,6 +516,10 @@ per song.
 The browser dashboard (this repo's `apps/control`) used to manage the station — library,
 playlists, schedule, YouTube setup, and live health monitoring.
 
+**Homepage**
+The public front page at hungreegoat.com (`apps/website`). It reads what's playing from the
+public API and sends listeners to YouTube or the player.
+
 **Player**
 The public, listener-facing music player website (`apps/player`).
 
@@ -502,8 +538,9 @@ outage/recovery notifications via ntfy.
 Now the technical picture — component detail lives in `docs/architecture.md`:
 
 ```
-hungreegoat.com ──┬── Listen Live ──▶ api.hungreegoat.com/v1/listen/lofi.mp3 ─┐
-                  └── Watch YouTube ──▶ YouTube                               │
+hungreegoat.com ──┬── /v1/now-playing · up-next · schedule · stations ────────┐   (public, read-only)
+                  ├── Listen live ──▶ YouTube                                 │
+                  └── Open player ──▶ player.hungreegoat.com                  │
 player.hungreegoat.com ── /v1/now-playing · up-next · schedule · stations ───┤   (public, read-only)
 api.hungreegoat.com/v1/health/broadcast ── semantic health ───────────────────┤
                                                                              ▼
@@ -521,7 +558,7 @@ pi-node-01 (LAN) ── cron ── checks Beelink directly over LAN ───�
 
 | Path | What it is |
 |---|---|
-| `apps/website` | The public HUNGREE Goat homepage (static, framework-free) |
+| `apps/website` | The public HUNGREE Goat homepage, plus the business, privacy and terms pages (static, framework-free) |
 | `apps/player` | The public music player (AGPL-3.0 — see `apps/player/NOTICE.md`) |
 | `apps/control` | The operator dashboard and backend (FastAPI + a plain-JS SPA) — the bulk of the engineering lives here |
 | `apps/dj-studio` | Browser-based DJ/mixing studio (built on the MIT-licensed Aurdour project — see `apps/dj-studio/NOTICE.md`) |

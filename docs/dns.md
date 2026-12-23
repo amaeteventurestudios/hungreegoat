@@ -1,12 +1,14 @@
-# DNS map (intended — do not change records until each target is verified)
+# DNS map (checked 2026-12-23)
 | Host | Target | Notes |
 |---|---|---|
-| `hungreegoat.com` | Vercel (`apps/website`) — A 76.76.21.21 or Vercel-provided | currently points at the legacy host 192.250.227.21 (hostcrane) |
-| `www.hungreegoat.com` | CNAME `cname.vercel-dns.com` | Vercel redirects www → apex |
-| `player.hungreegoat.com` | CNAME `cname.vercel-dns.com` (`apps/player`) | |
+| `hungreegoat.com` | A 2.29.28.125 (same gateway) | homepage, `apps/website` — **LIVE** |
+| `www.hungreegoat.com` | 2.29.28.125 (same gateway) | same site as the apex, no redirect — **LIVE** |
+| `player.hungreegoat.com` | 2.29.28.125 (same gateway) | player, `apps/player` — **LIVE** |
 | `control.hungreegoat.com` | A 2.29.28.125 (shared gateway, hostname `hetzner-usg`) | private, TLS + operator login — **LIVE**, verified 2026-09-16 |
 | `api.hungreegoat.com` | A 2.29.28.125 (shared gateway, hostname `hetzner-usg`) | public read-only `/v1/*` only — **LIVE**, verified 2026-09-16 |
-Nameservers: ns1/ns2.hostcrane.com.
+Nameservers: carter.ns.cloudflare.com., virginia.ns.cloudflare.com.
+
+The homepage and player moved here from Vercel on 2026-11-14. The dated notes below are a record of earlier states.
 
 ## Gateway live 2026-09-16
 Both domains are fully working end to end: `hgtunnel` account created on the gateway (restricted key —
