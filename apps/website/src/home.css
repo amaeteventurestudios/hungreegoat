@@ -1,4 +1,4 @@
-/* hungreegoat.com homepage. Black and white; the pictures carry all the color.
+/* hungreegoat.com homepage. Black and white throughout, pictures and song covers included.
    Neutral shadcn/ui tokens, dark by default, light with data-mode="light". */
 @font-face{font-family:"Host Grotesk";src:url(assets/fonts/HostGrotesk-Variable.woff2) format("woff2");font-weight:300 800;font-display:swap}
 :root{--bg:#000;--fg:#fff;--muted:#a3a3a3;--line:#262626;--input:#404040;--card:#0a0a0a;--hover:#1c1c1c;--pad:clamp(20px,3.4vw,64px);color-scheme:dark}
@@ -8,6 +8,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px;-webkit-text-size-adjust:100
 body{margin:0;background:var(--bg);color:var(--fg);font:400 17px/1.55 "Host Grotesk",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 img{display:block;max-width:100%;height:auto}h1,h2,h3,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}a{color:inherit}[hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--fg);outline-offset:3px;border-radius:4px}
+.band img,.art img,.next li img,.station img{filter:grayscale(1) contrast(1.08)}
 .on-light,[data-mode=light] .on-dark{display:none}[data-mode=light] .on-light{display:block}
 .wrap{max-width:1720px;margin-inline:auto;padding-inline:var(--pad)}
 .skip{position:absolute;left:-999px;top:12px;z-index:100;background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:8px}.skip:focus{left:12px}
