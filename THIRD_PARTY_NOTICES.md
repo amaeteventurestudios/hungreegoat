@@ -41,6 +41,7 @@ TTF itself — the authoritative source, not the filename or an assumption), via
 | Montserrat | `packages/brand/fonts/Montserrat-{Regular,Medium,SemiBold,Bold,ExtraBold}.ttf` | github.com/JulietaUla/Montserrat, designer Julieta Ulanovsky | Copyright 2011 The Montserrat Project Authors | SIL OFL 1.1 |
 | Inter | `packages/brand/fonts/Inter-Variable.ttf` | github.com/rsms/inter, designer Rasmus Andersson | Copyright 2016 The Inter Project Authors | SIL OFL 1.1 |
 | Great Vibes | `packages/brand/fonts/GreatVibes-Regular.ttf` | github.com/googlefonts/great-vibes, designer Robert E. Leuschke et al. | Copyright 2010 The Great Vibes Pro Project Authors | SIL OFL 1.1 |
+| Host Grotesk | `packages/brand/fonts/HostGrotesk-Variable.woff2` | github.com/Element-Type/HostGrotesk, Element Type | Copyright 2023 The Host Grotesk Project Authors | SIL OFL 1.1 |
 
 **Redistribution is permitted** under OFL 1.1 (that's the license's purpose — free use,
 modification, and embedding in products including commercial ones), subject to its
@@ -51,7 +52,7 @@ product, like this one, is fine).
 
 **Gap found and now fixed**: the root `LICENSE` already referenced "fonts: SIL OFL 1.1," but
 the actual license text wasn't committed anywhere. Added
-`packages/brand/fonts/OFL-{Montserrat,Inter,GreatVibes}.txt` — the standard OFL 1.1 text
+`packages/brand/fonts/OFL-{Montserrat,Inter,GreatVibes,HostGrotesk}.txt` — the standard OFL 1.1 text
 (fetched directly from each project's own upstream repository, not retyped from memory),
 each paired with that specific font's actual embedded copyright line above.
 
