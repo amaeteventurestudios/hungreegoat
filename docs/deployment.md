@@ -22,12 +22,24 @@ video-stream container, which keeps using its already-loaded image until it's it
 and restarts the control service (bare-metal venv, not Docker). Kept working and documented specifically so the
 original Pi deployment remains a real rollback option. First-time setup and daily operations: `infra/pi/RUNBOOK.md`.
 
-## Public apps (Vercel)
-Until `api.hungreegoat.com` exists (gateway + DNS), the deployed site and player cannot reach the broadcast core and show their offline states; audio only works once the API is public.
-Two Vercel projects from this repo (root directory `apps/website` and `apps/player`; framework "Other").
-Build command and output are in each `vercel.json` (`node ../../packages/shared/build.mjs <app>` → `dist`).
+## Public apps (homepage and player)
+Both are static sites served by nginx on the gateway since 2026-11-14 (before that they were on Vercel; the
+`vercel.json` files are left over from then). If the API can't be reached, the pages still load and say
+that track information is unavailable.
+
+To publish the homepage:
+1. Build it: `node packages/shared/build.mjs website` → `apps/website/dist`.
+2. Back up the folder nginx serves for `hungreegoat.com`.
+3. Copy everything except the HTML, then the HTML, so no page ever asks for a file that isn't there yet:
+   `rsync -rt --checksum --chmod=D755,F644 --exclude='*.html' apps/website/dist/ <host>:<web root>/`, then
+   `rsync -rt --checksum --chmod=F644 apps/website/dist/*.html <host>:<web root>/`.
+4. Open the live page at phone and desktop widths, in dark and light.
+
+The homepage has its own stylesheet, `home.css`. The business, privacy and terms pages still use `site.css`
+with the shared `tokens.css` and `hg-ui.css`.
+
 Website env: `HG_API_BASE`, `HG_PLAYER_URL`, `HG_HOME_URL`, optional `HG_YOUTUBE_URL` and `HG_X_URL` (the site links only to YouTube and X; the X link stays hidden until this is set). Player (Vite) env: `VITE_HG_API_BASE`, `VITE_HG_HOME_URL`, optional `VITE_HG_YOUTUBE_URL` — defaults point at the production hostnames.
-Domains: website → `hungreegoat.com` + `www.hungreegoat.com` (redirect to apex); player → `player.hungreegoat.com`.
+Domains: website → `hungreegoat.com` + `www.hungreegoat.com` (both serve the site); player → `player.hungreegoat.com`.
 Assets are content-hashed (`?v=`), HTML is `must-revalidate`, `/assets/*` immutable — no stale-bundle problem.
 
 ## Gateway (Hetzner 2.29.28.125, nginx + certbot)
@@ -37,7 +49,6 @@ The original gateway (65.21.7.133) is confirmed unreachable and has been replace
 2. Create DNS A records for `api.` and `control.` → 2.29.28.125.
 3. On the gateway as root: `infra/gateway/install-hetzner.sh` (creates `hgtunnel`, installs the two vhosts, certbot).
 4. Verify: `curl https://api.hungreegoat.com/v1/live`; open `https://control.hungreegoat.com` → login page.
-- Deployments are accepted only for commits authored by the Vercel-linked GitHub account (`amaeteventurestudios`); the repo's local git config is set to its no-reply address.
 - **Read-only admin access** (`hermes-ro`, no sudo beyond `docker ps`/`docker compose ls`) is
   meant to be reached as `ssh hetzner-usg` — the local `~/.ssh/config.d/` alias on the Beelink
   had drifted after this migration (still pointing at the retired 65.21.7.133) and was

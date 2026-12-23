@@ -52,7 +52,7 @@ product, like this one, is fine).
 
 **Gap found and now fixed**: the root `LICENSE` already referenced "fonts: SIL OFL 1.1," but
 the actual license text wasn't committed anywhere. Added
-`packages/brand/fonts/OFL-{Montserrat,Inter,GreatVibes}.txt` — the standard OFL 1.1 text
+`packages/brand/fonts/OFL-{Montserrat,Inter,GreatVibes,HostGrotesk}.txt` — the standard OFL 1.1 text
 (fetched directly from each project's own upstream repository, not retyped from memory),
 each paired with that specific font's actual embedded copyright line above.
 
