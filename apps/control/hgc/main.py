@@ -757,7 +757,7 @@ def live_state(station: str = "lofi", user: str = Depends(current_user)):
     s = station_status(_sid(station))
     sys_ = _snapshot()
     counts = db.q1("SELECT COALESCE(SUM(severity IN ('critical','error')),0) bad, COALESCE(SUM(severity='warning'),0) warn "
-                   "FROM alerts WHERE state IN ('open','acknowledged')")
+                   "FROM alerts WHERE state='open'")   # one the operator has marked as seen no longer nags
     others = [{"id": i, "short": config.station(i)["short"],
                "tracks": db.q1("SELECT COUNT(*) n FROM tracks WHERE station=? AND corrupt=0", (i,))["n"]} for i in config.STATION_IDS]
     return {"ts": time.time(), "tz": time.strftime("%Z"), "utc_offset_min": int(time.localtime().tm_gmtoff / 60),
@@ -814,7 +814,8 @@ def _health(sys_: dict, stations: dict) -> dict:
     add("CPU", sys_["cpu_percent"] < 85, f"{sys_['cpu_percent']:.0f}% load {sys_['load'][0]}")
     add("Memory", sys_["ram"]["percent"] < 90, f"{sys_['ram']['percent']:.0f}% used")
     add("Temperature", (sys_["temp_c"] or 0) < 75, f"{sys_['temp_c']:.1f} °C" if sys_["temp_c"] else "n/a")
-    add("Power/throttle", sys_["throttle"].get("ok", True), sys_["throttle"].get("raw") or "n/a")
+    if sys_["throttle"].get("ok") is not None:   # only a Raspberry Pi can answer this one
+        add("Power/throttle", sys_["throttle"]["ok"], sys_["throttle"].get("raw") or "n/a")
     add("Disk (HUNGREE-GOAT)", sys_["usb"].get("percent", 0) < 92, f"{sys_['usb'].get('percent', 0)}% used")
     for sid, s in stations.items():
         if s["library"]["empty"]:
