@@ -38,7 +38,17 @@ async def _noindex_everywhere(request: Request, call_next):
     control.*, but robots.txt is not a security boundary and shouldn't be the *only* layer
     — this applies to every response regardless of which hostname routed here, independent
     of whatever the gateway is or isn't configured to add."""
+    # control. arrives through a Cloudflare Tunnel with no web server of ours in front, so the
+    # HTTPS redirect and these headers, which the gateway used to add, live here.
+    host = (request.headers.get("host") or "").split(":")[0]
+    if request.headers.get("x-forwarded-proto") == "http" and host.endswith(".hungreegoat.com"):
+        return RedirectResponse(str(request.url.replace(scheme="https", netloc=host)), status_code=308)
     response = await call_next(request)
+    if host == "control.hungreegoat.com":
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive, nosnippet, noimageindex"
     return response
 
