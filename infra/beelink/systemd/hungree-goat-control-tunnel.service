@@ -1,0 +1,16 @@
+[Unit]
+Description=HUNGREE Goat Control: Cloudflare Tunnel for control.hungreegoat.com [Docker, Beelink]
+After=network-online.target docker.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/bin/docker rm -f hungree-goat-tunnel
+# The token file holds one line, TUNNEL_TOKEN=..., mode 600.
+ExecStart=/usr/bin/docker run --rm --name hungree-goat-tunnel --network host --memory 128m --env-file %h/.config/hungree-goat/control-tunnel.env cloudflare/cloudflared:2026.12.2 tunnel --no-autoupdate run
+ExecStopPost=-/usr/bin/docker rm -f hungree-goat-tunnel
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
