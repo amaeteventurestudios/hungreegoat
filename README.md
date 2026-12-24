@@ -19,6 +19,21 @@ HUNGREE Goat is an **Amaete Venture Studios** company, and is created and mainta
 
 ## What's New (2026-12-23)
 
+**A new control panel, in black and white.** The operator's panel was rebuilt with React and
+shadcn/ui:
+
+- **Seven menu items instead of 17:** On air, Music, Schedule, Visuals, YouTube, Health and
+  Settings. "What moved" in the menu shows where each old page went.
+- **Visuals in one place.** Every video has one switch for YouTube and one for the website
+  player. Drag to set the YouTube order, and upload up to 10 videos at once.
+- **Restart video and Stop stream** are on the On air, Visuals and YouTube pages.
+- **Much lighter.** One small request every five seconds instead of six, small covers, and
+  built files the browser keeps. The first dashboard load used to be about 6 MB.
+- **Shows follow your own clock.** The container used to run on UTC. Set `HGC_TZ` for your
+  time zone (the default is `America/Los_Angeles`).
+
+See the [screenshots](#control-panel).
+
 **A new homepage, all in black and white.** [hungreegoat.com](https://hungreegoat.com) was
 redesigned from top to bottom:
 
@@ -83,7 +98,8 @@ itself automatically (see [How it works](#how-hungree-goat-works)).
   no framework to install or update
 - Public web player (`apps/player`) — a standalone site anyone can listen to, with mobile
   playback behavior handled explicitly (not just "hope autoplay works")
-- Browser-based Control dashboard (`apps/control`) — the operator's private cockpit
+- Browser-based control panel (`apps/control`) — black and white, dark or light, and made for
+  the phone too
 - YouTube Live broadcasting over RTMPS, hardware-accelerated where available
 - **YouTube OAuth integration** (optional, see [YouTube streaming](#youtube-streaming)):
   real connected-channel identity, automatic station-to-`liveStream`/`liveBroadcast`
@@ -98,8 +114,8 @@ itself automatically (see [How it works](#how-hungree-goat-works)).
 - **Monitoring & Alerts**: independent external (outside the house) and local (LAN) monitors,
   free push notifications via ntfy.sh, server-side telemetry history (fps/bitrate/realtime
   speed/YouTube state, 30m–7d ranges with LIVE/STALE/NO-DATA freshness), alert rules,
-  incident history, and safe test/simulation controls — a dedicated Monitoring & Alerts
-  section in Control (see [below](#monitoring--alerts))
+  incident history, and safe test/simulation controls — all on the Health page in Control
+  (see [below](#monitoring--alerts))
 - Playlists and music library management (upload, tag, organize, schedule)
 - Looping/animated "broadcast visuals" behind the YouTube video feed, with sequential/
   shuffle/collection behavior
@@ -130,30 +146,36 @@ The same page in light mode, and on a phone:
   <img src="docs/images/homepage-phone.webp" alt="HUNGREE Goat homepage on a phone" width="27.9%">
 </p>
 
-### Control Dashboard
+### Control panel
 
-![HUNGREE Goat Control Dashboard](docs/images/control-dashboard.webp)
+**Visuals.** Every video you have, and where each one shows. The top shows what YouTube is
+playing now and what comes next.
 
-Manage playback, schedules, playlists, music sources, broadcast outputs, metadata, health,
-alerts, and station controls from one browser-based dashboard.
+![The Visuals page of HUNGREE Goat Control: the video on YouTube now, with Restart video and Stop stream, above a grid of illustrated scenes that each have a YouTube switch and a Website switch](docs/images/control-visuals.webp)
 
-### YouTube Streaming & Health
+**On air.** The song, what's next, today's shows and the stream, on one screen.
 
-![HUNGREE Goat YouTube Streaming and Health Dashboard](docs/images/youtube-dashboard.webp)
+![The On air page: a large album cover, the song name, Listen and Skip, the YouTube video playing now, the list of songs up next and today's schedule](docs/images/control-on-air.webp)
 
-Monitor the local streaming pipeline, stream quality, YouTube output, bitrate, realtime
-performance, recovery status, warnings, and recent incidents. The screenshot above shows the
-default, honest unverified status with no YouTube account connected: this app can always see
-and control its own local encoder, but confirming YouTube itself is receiving the stream or
-airing it live requires connecting a YouTube account (an optional, separate step) — see
-[YouTube streaming](#youtube-streaming) below. The exact status wording has since been
-refined (real semantic states like `VERIFIED LIVE`/`DEGRADED`/`YouTube Broadcast Ended`
-instead of one generic "not confirmed" message) — the screenshot's underlying behavior is
-still accurate, only some copy has changed; a refresh is planned but not blocking.
+**The YouTube order, and YouTube itself.** Drag videos into the order you want, then check each
+step from the music to your viewers.
 
-_Still needed: the public player, Broadcast Visuals, Workout DJ, and the new Monitoring &
-Alerts section. Add them here the same way — real screenshots, checked for anything
-account-specific before committing._
+<p>
+  <img src="docs/images/control-youtube-order.webp" alt="The YouTube order: a numbered list of videos with arrows to move each one" width="49.5%">
+  <img src="docs/images/control-youtube.webp" alt="The YouTube page: a line chart of the stream's speed, a check for every step, and the channel's settings" width="49.5%">
+</p>
+
+**Light mode, and on a phone.**
+
+<p>
+  <img src="docs/images/control-light.webp" alt="The Visuals page in light mode" width="56%">
+  <img src="docs/images/control-phone-visuals.webp" alt="The Visuals page on a phone" width="21.4%">
+  <img src="docs/images/control-phone-on-air.webp" alt="The On air page on a phone" width="21.4%">
+</p>
+
+The pictures come from a test copy of the panel with the real songs and visuals. The numbers
+are examples. Without a connected YouTube account, the last two steps on the YouTube page say
+"Can't tell" instead of "Good": see [YouTube streaming](#youtube-streaming).
 
 ## Requirements
 
@@ -250,9 +272,9 @@ take to rebuild HUNGREE Goat from GitHub plus a private backup of your own data 
 10. **Configure your station** — upload music, build playlists, set a schedule — from the
     Control dashboard.
 11. **Configure YouTube** — see [YouTube streaming](#youtube-streaming) below.
-12. **Verify stream health** — the YouTube Setup page's Pipeline Health and status banner
-    should read "Healthy" (local, everything off) or "Unverified" (actively sending — this
-    app can't confirm YouTube's side yet), never a false green "connected".
+12. **Verify stream health** — the YouTube page's "Step by step" list should say "Good"
+    down to "Sending to YouTube". The last two steps say "Can't tell" until you connect a
+    YouTube account, never a false "Good".
 
 **The honest test for this section**: if the current machine disappeared tomorrow, could you
 buy another Linux box, follow the steps above, restore your private files and music from a
@@ -279,7 +301,7 @@ the `HGC_MEDIA` environment variable — see `apps/control/hgc/config.py`):
 Supported audio formats: `mp3`, `m4a`, `aac`, `wav`, `flac`, `ogg`, `opus`.
 
 The library is discovered by scanning `music/` — there's no separate "import" step; add
-files to the right folder (or upload them through the Control dashboard's Library page) and
+files to the right folder (or upload them through the control panel's Music page) and
 the scanner picks them up. Playlists are created and edited from the Control dashboard, not
 by hand-editing files.
 
@@ -293,7 +315,7 @@ settings) that authorizes whatever you send to that URL to appear as your channe
 broadcast. Treat it like a password.
 
 HUNGREE Goat stores it in `~/hungree-goat/secrets/youtube-<station>.env` (mode 600, on the
-server only) — set it from the Control dashboard's YouTube Setup → Stream URLs & Key panel,
+server only) — set it on the control panel's YouTube page, under Stream key,
 never by hand-editing a file with a real key in it. **Real stream keys must never be
 committed to this repository** (see `infra/pi/youtube.env.example` for what the file
 actually looks like, with a placeholder).
@@ -304,13 +326,13 @@ actually looks like, with a placeholder).
   certainty, whether its own local encoder is running and actively *sending* data toward
   YouTube's server. It cannot confirm that YouTube is *receiving* that data, or that your
   broadcast is actually *live* to viewers — those are only knowable from YouTube Studio
-  itself in this mode. The YouTube Setup dashboard says so plainly ("Unverified") rather
+  itself in this mode. The YouTube page says so plainly ("Can't tell") rather
   than assume sending implies success. No Google account, no extra setup — this is what you
   get out of the box.
 - **Connected Account** (optional): connect a YouTube account via OAuth (Google Cloud
   project + YouTube Data API v3 + OAuth consent screen — see
   **[docs/youtube-oauth.md](docs/youtube-oauth.md)** for the full walkthrough) and the same
-  dashboard replaces "Unverified" with real, API-verified ingest status and broadcast
+  page replaces "Can't tell" with real, API-verified ingest status and broadcast
   lifecycle status, real channel identity, and station-to-stream/broadcast binding. It's
   entirely optional and additive: nothing in Stream-Key-Only mode changes, and losing the
   OAuth connection never affects local streaming.
@@ -340,8 +362,8 @@ before you create or repair a broadcast by hand:
   `ready → testing → live`; if false, `ready → live` directly is legal once ingest is
   `active`/healthy. HGC defaults this to `false` for the same determinism reason above.
 
-To reconnect a stream that's stopped sending, use the "Reconnect to YouTube" action on the
-YouTube Setup page — it restarts the video/YouTube streaming process only (your music keeps
+To reconnect a stream that's stopped sending, use **Restart video** on the On air,
+Visuals or YouTube page — it restarts the video/YouTube streaming process only (your music keeps
 playing; the audio engine is a separate process and isn't touched).
 
 ### FFmpeg can be "running" and still not be sending anything
@@ -366,8 +388,8 @@ Full architecture in **[docs/monitoring-alerts.md](docs/monitoring-alerts.md)** 
 summary.
 
 **Available:**
-- A **Monitoring & Alerts** section in Control (Overview / Monitors / Notifications / Alert
-  Rules / Incident History / Settings), backed by real data — not placeholder cards.
+- The **Health** page in Control (Now / Alerts / Logs), backed by real data — not placeholder
+  cards.
 - **Semantic broadcast health**: `GET /v1/health/broadcast?station=<sid>` — the same real
   health (`healthy|degraded|critical|offline|unverified`, encoder state, YouTube ingest/
   lifecycle) the dashboard itself renders from, so a monitor's idea of "healthy" can never
@@ -427,7 +449,7 @@ systemctl --user restart hungree-goat-tunnel           # reverse tunnel, only if
 ```
 
 (Replace `lofi` with your station id — this repo ships two, `lofi` and `afrobeats`.) You
-can also start/stop/restart the video stream from the Control dashboard's Danger Zone,
+can also start/stop/restart the video stream from the control panel's On air page,
 without touching a terminal.
 
 Deeper systemd/Docker details (resource limits, what each unit actually runs) live in
@@ -514,7 +536,7 @@ per song.
 
 **Control**
 The browser dashboard (this repo's `apps/control`) used to manage the station — library,
-playlists, schedule, YouTube setup, and live health monitoring.
+playlists, schedule, visuals, YouTube, and live health.
 
 **Homepage**
 The public front page at hungreegoat.com (`apps/website`). It reads what's playing from the
@@ -560,7 +582,7 @@ pi-node-01 (LAN) ── cron ── checks Beelink directly over LAN ───�
 |---|---|
 | `apps/website` | The public HUNGREE Goat homepage, plus the business, privacy and terms pages (static, framework-free) |
 | `apps/player` | The public music player (AGPL-3.0 — see `apps/player/NOTICE.md`) |
-| `apps/control` | The operator dashboard and backend (FastAPI + a plain-JS SPA) — the bulk of the engineering lives here |
+| `apps/control` | The operator dashboard and backend (FastAPI, with a React and shadcn/ui panel in `apps/control/web`) — the bulk of the engineering lives here |
 | `apps/dj-studio` | Browser-based DJ/mixing studio (built on the MIT-licensed Aurdour project — see `apps/dj-studio/NOTICE.md`) |
 | `infra/beelink` | Current production deployment: Docker image, run scripts, systemd units |
 | `infra/pi` | The original Raspberry Pi bare-metal deployment — legacy, kept as a working rollback target |
@@ -574,27 +596,27 @@ pi-node-01 (LAN) ── cron ── checks Beelink directly over LAN ───�
 ## Troubleshooting
 
 - **Music isn't playing** — check `systemctl --user status hungree-goat-liquidsoap@<station>`,
-  then the Control dashboard's Pipeline Health (Music Player stage) and Logs page.
+  then "Step by step" on the control panel's YouTube page, and Health → Logs.
 - **Control page won't open** — check `systemctl --user status hungree-goat-control`; if it's
   not running, `journalctl --user -u hungree-goat-control` for why.
-- **YouTube isn't receiving the stream** — first check the YouTube Setup page's Pipeline
-  Health: is "Sending to YouTube" actually green? If yes, this app genuinely can't tell you
+- **YouTube isn't receiving the stream** — first check "Step by step" on the YouTube page:
+  does "Sending to YouTube" say "Good"? If yes, this app genuinely can't tell you
   more without YouTube Studio itself (see [YouTube streaming](#youtube-streaming)) — check
-  there directly. If "Sending to YouTube" is red, use Reconnect to YouTube.
-- **Background visuals are unavailable** — check the Diagnostics section (Advanced Settings)
-  for the background helper's PID and restart count; `0`/unavailable usually means the
+  there directly. If it doesn't, use Restart video.
+- **Background visuals are unavailable** — open Technical details on the YouTube page
+  for the visuals process number and restart count; `none` usually means the
   looping clip failed to decode (unsupported format/codec) and it's fallen back to the
   default loop.
-- **Stream is running too slowly** (Streaming Speed reads "Too Slow"/below realtime) —
+- **Stream is running too slowly** ("Keeping up" on the Health page is below 1.0) —
   usually CPU/GPU contention on the host, or software encoding without hardware
-  acceleration available; check Advanced Settings → Diagnostics for the actual encoder
-  in use.
+  acceleration available; open Technical details, then Raw data, on the YouTube page
+  for the actual encoder in use.
 - **Stream drops/restarts ("FFmpeg stall detected", YouTube gaps)** — follow
   [docs/streaming/RUNBOOK.md](docs/streaming/RUNBOOK.md): it shows how to tell a network or
   YouTube problem from an audio, video, GPU or FFmpeg one using `logs/ffmpeg-<station>.log`
   (timestamped FFmpeg errors + stall snapshots) and `logs/netprobe.log`.
-- **Where are the logs** — `~/hungree-goat/logs/` on the host, or the Control dashboard's
-  Logs page (Events / Audio engine / Video / Stream service / Control / Kernel).
+- **Where are the logs** — `~/hungree-goat/logs/` on the host, or Health → Logs in the
+  control panel (What happened / Music / Video / Stream / This panel / Machine).
 - **How to restart only the right thing** — see [Start / stop / restart](#start--stop--restart)
   above; restarting Control never interrupts the live broadcast, restarting the stream or
   audio engine briefly does.
