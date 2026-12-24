@@ -314,6 +314,7 @@ def _watchdog() -> None:
                         synced[sid] = False
                         continue
                 if alive:
+                    _reconcile_now(sid, liq.state(sid))   # so the website knows the song even with no panel open
                     # Output-silence guard: a track is on air but the encoder input is dead silent.
                     rms = liq.rms(sid)
                     if rms is not None and rms < 0.0005 and db.q1("SELECT 1 FROM tracks WHERE station=? AND corrupt=0 LIMIT 1", (sid,)):
@@ -667,6 +668,12 @@ def _reconcile_now(sid: str, state: dict) -> None:
             except Exception:
                 pass
         return
+    if NOW[sid].get("title") is None:
+        # Just started: take the song already on air as it is. Announcing it as a new one would
+        # log it as played twice and move the YouTube visuals on in the middle of a song.
+        _sync_now_from_liq(sid)
+        src = state.get("on_air_source") or NOW[sid].get("source")
+        NOW[sid]["source"] = src
     if NOW[sid].get("source") == "live":
         NOW[sid]["source"] = None   # live ended: fall through and rebuild from the engine's current request
     cur = state.get("main_current") if src == "main" else state.get("backup_current") if src == "backup" else None
