@@ -24,6 +24,8 @@ HG="$HOME/hungree-goat"
 IMAGE="hungree-goat/hgc:latest"
 NAME="hgc-control"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
+# The schedule runs on this clock. Without TZ a container is on UTC, and every show starts
+# hours early or late. Self-hosting somewhere else: set HGC_TZ, e.g. Africa/Lagos.
 # YouTube OAuth client JSON (optional feature — see docs/youtube-oauth.md): a single-file,
 # read-only mount at a container-native path, deliberately not mirroring the host's home
 # directory, so the image stays portable for other self-hosters. Only mounted if the file
@@ -41,6 +43,7 @@ exec docker run --rm --name "$NAME" --network host --pid host --user 1000:1000 \
   -v "$MEDIA:$MEDIA" \
   -v /run/user/1000:/run/user/1000 \
   "${YT_MOUNT_ARGS[@]}" \
+  -e TZ="${HGC_TZ:-America/Los_Angeles}" \
   -e HOME=/tmp -e HGC_HOME="$HG" -e HGC_MEDIA="$MEDIA" \
   -e XDG_RUNTIME_DIR=/run/user/1000 -e DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
   -w "$HG/app" \

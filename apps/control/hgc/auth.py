@@ -19,6 +19,7 @@ SESSION_KEY_FILE = config.SECRETS_DIR / "session.key"
 INTERNAL_TOKEN_FILE = config.SECRETS_DIR / "internal.token"
 COOKIE = "hgc_session"
 SESSION_TTL = 60 * 60 * 24 * 14
+REMEMBER_TTL = 60 * 60 * 24 * 365
 
 
 def _write_secret(path, text: str) -> None:
@@ -64,18 +65,40 @@ def serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(SESSION_KEY_FILE.read_text().strip(), salt="hgc-session")
 
 
-def issue(username: str) -> str:
-    return serializer().dumps({"u": username, "t": time.time()})
+def _stamp() -> str:
+    """Changes whenever the password does, so a new password ends every other session."""
+    try:
+        return hashlib.sha256(json.loads(OPERATOR_FILE.read_text())["hash"].encode()).hexdigest()[:12]
+    except Exception:
+        return ""
 
 
-def check(token: str | None) -> str | None:
+def ttl(remember: bool) -> int:
+    return REMEMBER_TTL if remember else SESSION_TTL
+
+
+def issue(username: str, remember: bool = False) -> str:
+    return serializer().dumps({"u": username, "t": time.time(), "r": remember, "k": _stamp()})
+
+
+def session(token: str | None) -> dict | None:
     if not token:
         return None
     try:
-        data = serializer().loads(token, max_age=SESSION_TTL)
-        return data.get("u")
+        data = serializer().loads(token, max_age=REMEMBER_TTL)
     except BadSignature:
         return None
+    if time.time() - float(data.get("t") or 0) > ttl(bool(data.get("r"))):
+        return None
+    # Cookies from before the stamp existed have no "k"; they keep working until they expire.
+    if "k" in data and data["k"] != _stamp():
+        return None
+    return data
+
+
+def check(token: str | None) -> str | None:
+    data = session(token)
+    return data.get("u") if data else None
 
 
 def internal_token() -> str:

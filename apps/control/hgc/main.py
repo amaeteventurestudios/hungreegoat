@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, catalog, config, db, liq, metrics, overlay, scheduler, selector, services, youtube_oauth
+from . import auth, catalog, config, db, liq, live, metrics, overlay, scheduler, selector, services, youtube_oauth
 
 app = FastAPI(title="HUNGREE Goat Control", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -68,6 +68,7 @@ STARTED = time.time()
 @app.on_event("startup")
 def _startup() -> None:
     config.ensure_dirs()
+    live.purge_uploads()
     db.connect()
     auth.bootstrap()
     from . import skins as _skins_mod
@@ -405,16 +406,30 @@ def internal_only(request: Request) -> None:
 class Login(BaseModel):
     username: str
     password: str
+    remember: bool = False
+
+
+def _cookie_domain(request: Request) -> str | None:
+    host = (request.headers.get("host") or "").split(":")[0]
+    return ".hungreegoat.com" if host.endswith(".hungreegoat.com") else None
+
+
+def _set_session(request: Request, response: Response, user: str, remember: bool) -> None:
+    secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    response.set_cookie(auth.COOKIE, auth.issue(user, remember), httponly=True, samesite="lax", secure=secure,
+                        max_age=auth.ttl(remember), path="/", domain=_cookie_domain(request))
 
 
 @app.post("/api/login")
 def login(body: Login, request: Request, response: Response):
     ip = request.client.host if request.client else "?"
+    if live.login_blocked(ip):
+        raise HTTPException(429, "Too many tries. Wait a minute, then try again.")
     if not auth.verify(body.username.strip(), body.password):
+        live.login_failed(ip)
         db.log_event("warning", "auth", f"Failed login for '{body.username[:32]}' from {ip}")
         time.sleep(0.8)
         raise HTTPException(401, "invalid credentials")
-    secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
     # A bare host-only cookie (the default) only ever reaches back whichever exact hostname
     # was signed in on — fine for LAN/IP access, but once behind the gateway it would mean
     # signing in again on dj.hungreegoat.com even though it's the same operator session on
@@ -422,17 +437,15 @@ def login(body: Login, request: Request, response: Response):
     # cookie, not run a second login). Scope it to the whole hungreegoat.com family instead —
     # only when the request actually came in on that domain; an IP/LAN hostname can't take an
     # explicit Domain attribute at all (browsers reject it), so it stays host-only there.
-    host = (request.headers.get("host") or "").split(":")[0]
-    domain = ".hungreegoat.com" if host.endswith(".hungreegoat.com") else None
-    response.set_cookie(auth.COOKIE, auth.issue(body.username), httponly=True, samesite="lax", secure=secure,
-                        max_age=auth.SESSION_TTL, path="/", domain=domain)
+    _set_session(request, response, body.username.strip(), body.remember)
     db.log_event("info", "auth", f"Operator signed in from {ip}")
     return {"ok": True, "user": body.username}
 
 
 @app.post("/api/logout")
-def logout(response: Response, user: str = Depends(current_user)):
-    response.delete_cookie(auth.COOKIE)
+def logout(request: Request, response: Response, user: str = Depends(current_user)):
+    # The cookie is scoped to the whole domain, so it can only be removed with the same scope.
+    response.delete_cookie(auth.COOKIE, path="/", domain=_cookie_domain(request))
     db.log_event("info", "auth", "Operator signed out")
     return {"ok": True}
 
@@ -454,14 +467,16 @@ class PasswordChange(BaseModel):
 
 
 @app.post("/api/password")
-def change_password(body: PasswordChange, user: str = Depends(current_user)):
+def change_password(body: PasswordChange, request: Request, response: Response, user: str = Depends(current_user)):
     if not auth.verify(user, body.current):
         raise HTTPException(400, "Current password is incorrect")
     if len(body.new) < 9:
         raise HTTPException(400, "New password must be at least 9 characters")
     if body.new == body.current:
         raise HTTPException(400, "New password must be different from your current password")
+    remember = bool((auth.session(request.cookies.get(auth.COOKIE)) or {}).get("r"))
     auth.set_password(user, body.new)
+    _set_session(request, response, user, remember)   # every other device is signed out; this one isn't
     try:
         auth.PASSWORD_FILE.unlink()
     except OSError:
@@ -713,6 +728,59 @@ def station_status(sid: str) -> dict:
                  "remote_url": settings.get("live_remote_url"), "mic_ready": ls.get("live") == "true",
                  "remote_ready": ls.get("remote") == "true", "live_port": st["live_port"]},
     }
+
+
+_SNAP: dict[str, Any] = {"v": None, "at": 0.0}
+
+
+def _snapshot() -> dict:
+    """metrics.snapshot() writes a test file to the media drive each time, and the watchdog
+    already does that every 15 s, so the panel reuses one reading for 10 s."""
+    if _SNAP["v"] is None or time.time() - _SNAP["at"] > 10:
+        _SNAP.update(v=metrics.snapshot(), at=time.time())
+    return _SNAP["v"]
+
+
+@app.get("/api/live")
+def live_state(station: str = "lofi", user: str = Depends(current_user)):
+    """The one request the panel makes while it is open (see hgc/live.py)."""
+    s = station_status(_sid(station))
+    sys_ = _snapshot()
+    counts = db.q1("SELECT COALESCE(SUM(severity IN ('critical','error')),0) bad, COALESCE(SUM(severity='warning'),0) warn "
+                   "FROM alerts WHERE state IN ('open','acknowledged')")
+    others = [{"id": i, "short": config.station(i)["short"],
+               "tracks": db.q1("SELECT COUNT(*) n FROM tracks WHERE station=? AND corrupt=0", (i,))["n"]} for i in config.STATION_IDS]
+    return {"ts": time.time(), "tz": time.strftime("%Z"), "utc_offset_min": int(time.localtime().tm_gmtoff / 60),
+            "assets": _asset_version(), "station": s, "stations": others,
+            "today": scheduler.today(station), "alerts": {"bad": counts["bad"], "warn": counts["warn"]},
+            "visual": broadcast_mod.current_state(station),
+            "system": {"cpu": sys_["cpu_percent"], "ram": sys_["ram"], "temp_c": sys_["temp_c"], "disk": sys_["root_disk"],
+                       "drive": sys_["usb"], "load": sys_["load"], "cores": sys_["cores"], "host": sys_["hostname"],
+                       "uptime_sec": sys_["uptime_sec"]},
+            "health": _health(sys_, {station: s}), "control_uptime_sec": int(time.time() - STARTED)}
+
+
+@app.put("/api/uploads/{uid}")
+async def upload_chunk(uid: str, request: Request, offset: int = 0, user: str = Depends(current_user)):
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > live.CHUNK_MAX:
+            raise HTTPException(413, "chunk too large")
+    try:
+        return {"size": await asyncio.to_thread(live.add_chunk, uid, offset, bytes(data))}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+def _incoming(file: UploadFile | None, upload_id: str | None, filename: str | None):
+    """The file itself, or one already sent in chunks to /api/uploads/{id}."""
+    if file is not None:
+        return file
+    try:
+        return live.StoredUpload(upload_id or "", filename or "")
+    except (KeyError, ValueError):
+        raise HTTPException(400, "The upload did not arrive in full. Try again.")
 
 
 @app.get("/api/overview")
@@ -1055,11 +1123,16 @@ def patch_track(tid: int, body: TrackPatch, user: str = Depends(current_user)):
     return dict(db.q1("SELECT * FROM tracks WHERE id=?", (tid,)))
 
 
-def _safe_image(p: Path | None):
+def _safe_image(p: Path | None, w: int | None = None):
     """Serve an image from the media drive; on any I/O problem fall back to the bundled mark."""
+    if w is not None and w not in live.WIDTHS:
+        raise HTTPException(400, "bad width")
     for cand in (p, config.DEFAULT_ARTWORK):
         try:
             if cand and cand.is_file():
+                small = live.thumb(cand, w) if w else None
+                if small:
+                    return FileResponse(small, media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
                 return FileResponse(cand, headers={"Cache-Control": "max-age=3600"})
         except OSError:
             continue
@@ -1067,14 +1140,14 @@ def _safe_image(p: Path | None):
 
 
 @app.get("/api/library/{tid}/artwork")
-def track_artwork(tid: int, user: str = Depends(current_user)):
+def track_artwork(tid: int, w: int | None = None, user: str = Depends(current_user)):
     t = db.q1("SELECT resolved_artwork FROM tracks WHERE id=?", (tid,))
-    return _safe_image(Path(t["resolved_artwork"]) if t and t["resolved_artwork"] else None)
+    return _safe_image(Path(t["resolved_artwork"]) if t and t["resolved_artwork"] else None, w)
 
 
 @app.get("/api/artwork/default")
-def default_artwork(user: str = Depends(current_user)):
-    return _safe_image(None)
+def default_artwork(w: int | None = None, user: str = Depends(current_user)):
+    return _safe_image(None, w)
 
 
 _scan_lock = threading.Lock()
@@ -1135,6 +1208,8 @@ def playlists(sid: str, user: str = Depends(current_user)):
                         "WHERE pt.playlist_id=p.id AND t.corrupt=0) AS track_count, "
                         "(SELECT COALESCE(SUM(t.duration),0) FROM playlist_tracks pt JOIN tracks t ON t.id=pt.track_id "
                         "WHERE pt.playlist_id=p.id) AS duration FROM playlists p WHERE p.station=? ORDER BY p.kind='music' DESC, p.id", (sid,)))
+    for p in rows:
+        p["covers"] = [t["track_id"] for t in db.q("SELECT track_id FROM playlist_tracks WHERE playlist_id=? ORDER BY position LIMIT 4", (p["id"],))]
     return rows
 
 
@@ -1427,10 +1502,20 @@ def _safe_name(name: str) -> str:
 
 
 @app.post("/api/library/upload")
-async def upload_track(request: Request, station: str = Form(...), file: UploadFile = File(...),
+async def upload_track(request: Request, station: str = Form(...), file: UploadFile | None = File(None),
+                       upload_id: str = Form(""), filename: str = Form(""),
                        title: str = Form(""), artist: str = Form(""), album: str = Form(""), genre: str = Form(""),
                        user: str = Depends(current_user)):
     _sid(station)
+    file = _incoming(file, upload_id, filename)
+    try:
+        return await _store_track(station, file, title, artist, album, genre)
+    finally:
+        if isinstance(file, live.StoredUpload):
+            file.close()
+
+
+async def _store_track(station: str, file, title: str, artist: str, album: str, genre: str) -> dict:
     ext = Path(file.filename or "").suffix.lower()
     if ext not in config.AUDIO_EXTS:
         return {"ok": False, "status": "unsupported", "filename": file.filename, "reason": f"{ext or 'no extension'} is not an accepted audio format"}
@@ -2204,11 +2289,11 @@ def version():
 
 
 def _asset_version() -> str:
+    """index.html names every built file by its hash, so it changes exactly when the panel does."""
     try:
-        parts = [str(int((config.STATIC_DIR / f).stat().st_mtime)) for f in ("app.js", "app.css", "pages.js")]
+        return hashlib.sha1((config.STATIC_DIR / "index.html").read_bytes()).hexdigest()[:10]
     except OSError:
-        parts = [str(int(time.time()))]
-    return hashlib.sha1("|".join(parts).encode()).hexdigest()[:10]
+        return "none"
 
 
 # ---------------------------------------------------------------------------
@@ -2303,6 +2388,10 @@ from . import skins as skins_mod  # noqa: E402
 def skins_list(user: str = Depends(current_user)):
     d = skins_mod.load()
     all_skins = skins_mod.public_list(include_disabled=True, asset_prefix="/api/skins/assets/")
+    rows = {x["id"]: x for x in d["skins"]}
+    for x in all_skins:   # a file that vanished from the drive is said out loud, not drawn as a dead player
+        v = (rows.get(x["id"]) or {}).get("video")
+        x["video_missing"] = bool(v and skins_mod._is_managed(v) and not (skins_mod.SKINS_DIR / v).is_file())
     return {"skins": all_skins, "default": d.get("default"),
             "built_in_count": sum(1 for s in all_skins if s["source"] == "built-in"),
             "custom_count": sum(1 for s in all_skins if s["source"] == "custom"),
@@ -2310,7 +2399,7 @@ def skins_list(user: str = Depends(current_user)):
 
 
 @app.get("/api/skins/assets/{name}")
-def skin_asset_admin(name: str, user: str = Depends(current_user)):
+def skin_asset_admin(name: str, w: int | None = None, user: str = Depends(current_user)):
     """Same file, same rules as public_api.py's /v1/skins/assets/{name} — this exists
     only because control.hungreegoat.com's gateway vhost blocks /v1/ wholesale (on
     purpose: it keeps the public tracks/audio/stream API off the operator-only domain),
@@ -2323,7 +2412,11 @@ def skin_asset_admin(name: str, user: str = Depends(current_user)):
     p = skins_mod.SKINS_DIR / name
     if not p.is_file():
         raise HTTPException(404)
-    return FileResponse(p, headers={"Cache-Control": "public, max-age=604800"})
+    if w in live.WIDTHS and p.suffix.lower() in config.IMAGE_EXTS:
+        small = live.thumb(p, w)
+        if small:
+            return FileResponse(small, media_type="image/webp", headers={"Cache-Control": "private, max-age=604800"})
+    return FileResponse(p, headers={"Cache-Control": "private, max-age=604800"})
 
 
 class SkinBody(BaseModel):
@@ -2387,12 +2480,16 @@ def skins_reorder(body: SkinOrder, user: str = Depends(current_user)):
 
 
 @app.post("/api/skins/{skin_id}/asset/{kind}")
-async def skins_asset(skin_id: str, kind: str, time_key: str | None = None, file: UploadFile = File(...), user: str = Depends(current_user)):
+async def skins_asset(skin_id: str, kind: str, time_key: str | None = None, file: UploadFile | None = File(None),
+                      upload_id: str | None = None, filename: str | None = None, user: str = Depends(current_user)):
     if kind not in ("video", "image", "thumbnail"):
         raise HTTPException(400)
     if time_key is not None and time_key not in skins_mod.TIMES:
         raise HTTPException(400, "bad time_key")
-    data = await file.read()
+    src = _incoming(file, upload_id, filename)
+    data = await src.read()
+    if isinstance(src, live.StoredUpload):
+        src.close()
     if len(data) > 120 * 1024 * 1024:
         raise HTTPException(413, "asset too large (120 MB max)")
     try:
@@ -2400,7 +2497,7 @@ async def skins_asset(skin_id: str, kind: str, time_key: str | None = None, file
         # seconds per video; doing them on the event loop stalled every other request to
         # Control (internal ones from the audio/stream processes included) for that long —
         # multiplied by ten during a Batch Upload. skins.py serializes its manifest writes.
-        name = await asyncio.to_thread(skins_mod.store_asset, skin_id, kind, file.filename or "asset", data, time_key)
+        name = await asyncio.to_thread(skins_mod.store_asset, skin_id, kind, src.filename or "asset", data, time_key)
         probe = await asyncio.to_thread(skins_mod.probe_asset, name) if kind != "thumbnail" else None
     except ValueError as e:
         raise HTTPException(400, str(e))
@@ -2859,8 +2956,7 @@ if config.DJ_STUDIO_DIR.exists():
 
 
 def _index() -> HTMLResponse:
-    html = (config.STATIC_DIR / "index.html").read_text().replace("__V__", _asset_version())
-    return HTMLResponse(html, headers={"Cache-Control": "no-cache, must-revalidate"})
+    return HTMLResponse((config.STATIC_DIR / "index.html").read_text(), headers={"Cache-Control": "no-cache, must-revalidate"})
 
 
 @app.get("/")
@@ -2870,9 +2966,15 @@ def index():
 
 @app.get("/{path:path}")
 def spa(path: str):
-    p = config.STATIC_DIR / path
-    if p.is_file() and not path.startswith("api/"):
-        # app code must never be served stale after an update
-        hdr = {"Cache-Control": "no-cache, must-revalidate"} if p.suffix in (".js", ".css", ".html") else {}
+    p = (config.STATIC_DIR / path).resolve()
+    if p.is_file() and p.is_relative_to(config.STATIC_DIR.resolve()) and not path.startswith("api/"):
+        if path.startswith("app/"):       # built files: the name changes when the content does
+            hdr = {"Cache-Control": "public, max-age=31536000, immutable"}
+        elif p.suffix in (".js", ".css", ".html"):
+            hdr = {"Cache-Control": "no-cache, must-revalidate"}
+        else:
+            hdr = {"Cache-Control": "public, max-age=86400"}
         return FileResponse(p, headers=hdr)
+    if path.startswith(("api/", "app/")):
+        raise HTTPException(404)
     return _index()

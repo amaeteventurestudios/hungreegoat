@@ -8,6 +8,17 @@ drive the control app, Liquidsoap, the video stream, and the reverse tunnel as f
 independent units — restarting one never touches the others. Restart the engine after a
 `station.liq` change: `systemctl --user restart hungree-goat-liquidsoap@lofi`.
 
+The panel's source is `apps/control/web` (Vite, React, shadcn/ui). `cd apps/control/web && pnpm install && pnpm build`
+writes the finished files to `apps/control/static`, which is committed, so a server never needs Node. Copy
+`static/app/` before `static/index.html`: the page names every file by its hash, so it must never point at one that
+isn't there yet. `apps/control/static/assets` comes from `apps/control/scripts/sync-brand.sh` (run it after a build,
+which empties the folder).
+
+`control.hungreegoat.com` reaches the Beelink through a Cloudflare Tunnel that runs on the Beelink itself
+(`infra/beelink/systemd/hungree-goat-control-tunnel.service`), so an operator near the station doesn't go through the
+gateway. The tunnel answers `/v1/*` and `/api/internal/*` with 404. Cloudflare refuses request bodies over 100 MB, so
+the panel sends big files in pieces to `/api/uploads/{id}` first. `api.` still goes through the gateway below.
+
 Static frontend (`apps/control/static/*`) and Python (`apps/control/hgc/*.py`) are both
 bind-mounted and picked up live — static assets on the next request, Python on the next
 `systemctl --user restart hungree-goat-control` (it's loaded once into the long-running
